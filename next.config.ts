@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
   // workers is strictly faster here than retrying a build that dies at 90%.
   experimental: { cpus: 2 },
   outputFileTracingExcludes: { "*": ["worker/**", "data/**", "supabase/**"] },
+  // The share cards read their fonts from disk at render (lib/og/fonts.ts): the static WOFF instances Satori can read.
+  outputFileTracingIncludes: { "/og/[file]": ["./app/_fonts/*.woff"] },
   async headers() {
     // Three independent noindex layers because they fail differently: a header,
     // a meta tag, and robots.txt. All three read one constant.

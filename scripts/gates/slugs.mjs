@@ -34,10 +34,16 @@ for (const r of routes) {
   }
 }
 
-// 2. Every content route is exactly one segment deep.
+// 2. Every content route is exactly one segment deep. The share cards are files, not pages: each one sits in the
+//    reserved /og/ folder (lib/routing/registry.mjs), named as lib/og/cards.ts names them.
 const KNOWN_FILE_ROUTES = new Set(['/', '/robots.txt', '/sitemap.xml', '/favicon.ico', '/llms.txt']);
+const SHARE_CARD = /^\/og\/v\d+--(?:home|methodology|(?:board|brand)--[a-z0-9]+(?:-[a-z0-9]+)*)--[0-9a-f]{10}\.png$/;
 for (const r of routes) {
   if (KNOWN_FILE_ROUTES.has(r)) continue;
+  if (r.startsWith('/og/')) {
+    if (!SHARE_CARD.test(r)) problems.push(`${r} is under /og/ and is not a share card's file name`);
+    continue;
+  }
   const segments = r.split('/').filter(Boolean);
   if (segments.length !== 1) {
     problems.push(`${r} is ${segments.length} segments deep; the flat namespace is one`);

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getMethodologyParams } from "@/lib/data/methodology";
 import { getWatchedBrands } from "@/lib/data/site-db";
 import { METHODOLOGY_VERSION } from "@/lib/format";
+import { METHOD_CARD, METHODOLOGY_TITLE } from "@/lib/og/cards";
+import { shareMeta } from "@/lib/og/meta";
 
 export const dynamic = "force-static";
 // NOT `86400`. A time-based revalidate turns every prerendered route into ISR,
@@ -28,12 +30,16 @@ export const dynamic = "force-static";
 // so `revalidateTag` has always been a no-op against these Postgres reads.
 export const revalidate = false;
 
+const description =
+  "How the Reddit ❤️ Score is calculated, what counts as a mention, " +
+  "and what the method gets wrong. Every constant published.";
+
 export const metadata: Metadata = {
-  title: "How The Reddit ❤️ Score Is Measured",
-  description:
-    "How the Reddit ❤️ Score is calculated, what counts as a mention, " +
-    "and what the method gets wrong. Every constant published.",
+  title: METHODOLOGY_TITLE,
+  description,
   alternates: { canonical: "/methodology/" },
+  // Its own share block: until December 2026 this page inherited the layout's and shared itself as the homepage.
+  ...shareMeta({ path: "/methodology/", title: METHODOLOGY_TITLE, description, card: METHOD_CARD }),
 };
 
 /**

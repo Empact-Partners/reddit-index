@@ -5,6 +5,8 @@ import { syne, publicSans } from "./fonts";
 import { VentureFooter } from "@/components/site/venture-footer";
 import { IS_PROVISIONAL } from "@/lib/site-stage";
 import { SITE_URL } from "@/lib/env";
+import { HOME_DESCRIPTION, HOME_SHARE_TITLE } from "@/lib/og/cards";
+import { SITE_NAME } from "@/lib/og/meta";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,18 +25,22 @@ export const metadata: Metadata = {
   // in its own generateMetadata; these supply the constants (site name, type,
   // locale, card style) so a shared link is never bare, and so no page has to
   // repeat them.
+  //
+  // Every page in the sitemap replaces this block with its own whole one, share image included (lib/og/meta.ts):
+  // Next replaces a parent's openGraph and twitter rather than merging them. This is what a page without one (a 404)
+  // shares. The og:title leaves out the site name: a preview prints og:site_name over it already.
   openGraph: {
     type: "website",
-    siteName: "Reddit Brand Index",
+    siteName: SITE_NAME,
     locale: "en_US",
     url: SITE_URL,
-    title: "Reddit Brand Index: Most Loved & Hated Brands On Reddit",
-    description: "An index of the most loved and hated brands on Reddit.",
+    title: HOME_SHARE_TITLE,
+    description: HOME_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Reddit Brand Index: Most Loved & Hated Brands On Reddit",
-    description: "An index of the most loved and hated brands on Reddit.",
+    title: HOME_SHARE_TITLE,
+    description: HOME_DESCRIPTION,
   },
   alternates: { canonical: "/" },
   ...(IS_PROVISIONAL ? { robots: { index: false, follow: false, nocache: true } } : {}),

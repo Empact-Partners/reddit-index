@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Put Syne Medium and Public Sans Regular/SemiBold into `app/_fonts/`.
+ * Put Syne Medium and Bold and Public Sans Regular/SemiBold into `app/_fonts/` (WOFF2 for the site, WOFF for the
+ * share cards).
  *
  * 09-design.md bans Reddit Sans "with any lookalike… no substitution, no
  * fallback stack that can land near it", and 16-design-system.md requires the
@@ -36,6 +37,11 @@ const WANT = [
   { pkg: '@fontsource/syne', file: 'syne-latin-700-normal.woff2', out: 'Syne-Bold.woff2', family: 'Syne' },
   { pkg: '@fontsource/public-sans', file: 'public-sans-latin-400-normal.woff2', out: 'PublicSans-Regular.woff2', family: 'PublicSans' },
   { pkg: '@fontsource/public-sans', file: 'public-sans-latin-600-normal.woff2', out: 'PublicSans-SemiBold.woff2', family: 'PublicSans' },
+  // The share cards (lib/og/fonts.ts, app/og/[file]/route.tsx): the same faces as static WOFF 1.0, because Satori
+  // reads no WOFF2. Same packages, same version, pinned beside the site's files so the cards cannot drift from them.
+  { pkg: '@fontsource/syne', file: 'syne-latin-700-normal.woff', out: 'Syne-Bold.woff', family: 'Syne' },
+  { pkg: '@fontsource/public-sans', file: 'public-sans-latin-400-normal.woff', out: 'PublicSans-Regular.woff', family: 'PublicSans' },
+  { pkg: '@fontsource/public-sans', file: 'public-sans-latin-600-normal.woff', out: 'PublicSans-SemiBold.woff', family: 'PublicSans' },
 ];
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');

@@ -4,6 +4,7 @@ import { cache } from "react";
 import type { CompanyView, IndexRow, SiteMeta, SubredditStat } from "./types";
 import type { Mention, Sentiment } from "@/components/data/mention-card";
 import type { CategorySlug } from "@/lib/generated/categories";
+import type { BrandFacts } from "@/lib/og/cards";
 
 /**
  * THE ONLY FILE THAT TALKS TO THE DATABASE, and it can only see the `site` schema.
@@ -169,6 +170,35 @@ export const getCompany = cache(async (slug: string): Promise<CompanyPageData | 
     pageHash: String(r.page_hash),
   };
 });
+
+/**
+ * What a company's share card draws (lib/og/cards.ts): the page's numbers without its cards, so rendering a card
+ * reads a few hundred bytes, not the page's rail. The subreddit table's length is counted in the database, never
+ * shipped.
+ */
+export async function getCompanyCard(slug: string): Promise<BrandFacts | null> {
+  const rows = await withRetry(() => db()`
+    select s.slug, s.name, s.primary_category_slug, s.page_score, s.board_rank, s.board_size,
+           s.total_mentions, s.pos, s.neg, s.neu,
+           coalesce(json_array_length(s.subreddit_stats::json), 0) as subreddits
+    from site.brand_stats s
+    where s.slug = ${slug}`);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    slug: String(r.slug),
+    name: String(r.name),
+    primaryCategorySlug: (r.primary_category_slug ?? null) as CategorySlug | null,
+    pageScore: r.page_score === null ? null : Number(r.page_score),
+    boardRank: r.board_rank === null ? null : Number(r.board_rank),
+    boardSize: Number(r.board_size),
+    totalMentions: Number(r.total_mentions),
+    subreddits: Number(r.subreddits),
+    pos: Number(r.pos),
+    neg: Number(r.neg),
+    neu: Number(r.neu),
+  };
+}
 
 /** The one row about the whole site: when the data was last refreshed, and what the index pages hash to. */
 export const getMeta = cache(async (): Promise<SiteMeta> => {
