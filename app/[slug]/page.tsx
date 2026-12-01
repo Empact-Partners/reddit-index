@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { SITE_URL } from "@/lib/env";
 import { getCompany, getIndex, getIndexRows } from "@/lib/data/site-db";
 import { getRegistry } from "@/lib/routing";
 import { buildBoards } from "@/lib/data/boards";
@@ -8,6 +7,8 @@ import { buildSearchIndex } from "@/lib/data/search-index";
 import { IndexPage } from "@/components/pages/index-page";
 import { CompanyPage } from "@/components/pages/company-page";
 import { CATEGORY_BY_SLUG, type CategorySlug } from "@/lib/generated/categories";
+import { boardCard, brandCard, brandFactsOf, categoryTitle, companyTitle } from "@/lib/og/cards";
+import { shareMeta } from "@/lib/og/meta";
 
 /**
  * ONE dynamic segment serves both categories and companies.
@@ -60,10 +61,7 @@ export async function generateMetadata(
     const bottom = boardRows[boardRows.length - 1]?.brandName;
     // ABSOLUTE title: the layout template appends " · Reddit Brand Index", which pushed every page past
     // 80 characters — Google truncates around 60, so the differentiating words were the ones being cut.
-    const longTitle = `Most Loved & Hated ${c.name} On Reddit`;
-    const title = longTitle.length <= 60
-      ? longTitle
-      : `${c.name} On Reddit: Loved & Hated`;
+    const title = categoryTitle(c.name);
     const description = n > 0
       ? `${n} ${c.name.toLowerCase()} ranked by what Reddit actually says, from `
         + `${mentions.toLocaleString("en-US")} real mentions`
@@ -75,8 +73,8 @@ export async function generateMetadata(
       title: { absolute: title },
       description,
       alternates: { canonical: `/${slug}/` },
-      openGraph: { title, description, url: `${SITE_URL}/${slug}/`, type: "website" },
-      twitter: { title, description },
+      // the share card: this title beside the board's top three at each end (lib/og/cards.ts)
+      ...shareMeta({ path: `/${slug}/`, title, description, card: boardCard(slug, rows) }),
       other: { "ri-hash": hash },
     };
   }
@@ -95,12 +93,7 @@ export async function generateMetadata(
   // Long brand names ("Alibaba Cloud Container Service for Kubernetes") blow past the ~60 characters
   // Google shows, and the words that get cut are the descriptive ones. Drop the suffix progressively
   // rather than truncating the name — the company's own name is the part that must survive.
-  const fullTitle = `${co.name} On Reddit: Reviews & Reddit ❤️ Score`;
-  const title = fullTitle.length <= 60
-    ? fullTitle
-    : `${co.name} On Reddit: Reddit ❤️ Score`.length <= 60
-      ? `${co.name} On Reddit: Reddit ❤️ Score`
-      : `${co.name} On Reddit`;
+  const title = companyTitle(co.name);
   const description =
     `What Reddit really thinks of ${co.name}: `
     + `${co.totalMentions.toLocaleString("en-US")} mentions across `
@@ -112,8 +105,11 @@ export async function generateMetadata(
     title: { absolute: title },
     description,
     alternates: { canonical: `/${slug}/` },
-    openGraph: { title, description, url: `${SITE_URL}/${slug}/`, type: "website" },
-    twitter: { title, description },
+    // the share card: the company's name, its score and rank tiles and its sentiment bar (lib/og/cards.ts)
+    ...shareMeta({
+      path: `/${slug}/`, title, description,
+      card: brandCard(brandFactsOf(co, data.boardRank, data.boardSize)),
+    }),
     other: { "ri-hash": data.pageHash },
   };
 }

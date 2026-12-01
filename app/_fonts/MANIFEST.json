@@ -32,6 +32,30 @@
       "sourceVersion": "5.2.6",
       "sourceFile": "public-sans-latin-600-normal.woff2",
       "subset": "latin"
+    },
+    {
+      "file": "Syne-Bold.woff",
+      "sha256": "a53e02eed2c5fe2349edd6b540bd94e8c0b33a59f3d37cfe6f67383741de4653",
+      "sourcePkg": "@fontsource/syne",
+      "sourceVersion": "5.2.6",
+      "sourceFile": "syne-latin-700-normal.woff",
+      "subset": "latin"
+    },
+    {
+      "file": "PublicSans-Regular.woff",
+      "sha256": "edb388a938d470f8b44a273d7b4af7078e731f336afac02fc9376bdf0482193d",
+      "sourcePkg": "@fontsource/public-sans",
+      "sourceVersion": "5.2.6",
+      "sourceFile": "public-sans-latin-400-normal.woff",
+      "subset": "latin"
+    },
+    {
+      "file": "PublicSans-SemiBold.woff",
+      "sha256": "78ed7ab77673accbd667176aea231d3194e7309a3de9b544ad97efef6dbb139b",
+      "sourcePkg": "@fontsource/public-sans",
+      "sourceVersion": "5.2.6",
+      "sourceFile": "public-sans-latin-600-normal.woff",
+      "subset": "latin"
     }
   ]
 }
