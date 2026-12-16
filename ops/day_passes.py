@@ -66,7 +66,13 @@ def ledger_now() -> dict:
                    "where at > now() - interval '4 days' order by at")
     size = w.query("select pg_database_size(current_database())::text s")
     rs = [(dt.datetime.fromtimestamp(float(r["t"]), dt.timezone.utc), float(r["b"])) for r in rows]
-    return meter.ledger_from(rs, b, now, schedule(), float(size[0]["s"]) if size else None)
+    sched = schedule()
+    try:   # decision 0046: the full backup's day is learned from the counter
+        full = {dt.date.fromisoformat(str(r["d"])): float(r["s"])
+                for r in w.query(meter.full_days_sql(sched.get("backup", {})))}
+    except Exception:  # noqa: BLE001 - not known: the schedule's full_last stands in
+        full = None
+    return meter.ledger_from(rs, b, now, sched, float(size[0]["s"]) if size else None, full)
 
 
 def open_runs() -> int:
