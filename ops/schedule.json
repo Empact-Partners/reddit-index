@@ -167,10 +167,11 @@
   "min_gb": 0.15,
   "default_gb": 0.4,
   "full_every_days": 7,
-  "full_last": "2026-10-14",
+  "full_last": "2026-12-15",
   "full_gb": 1.4,
   "full_share": 0.37,
-  "why": "Decisions 0033 and 0035. Supabase's daily physical backup ships the pages changed since the one before (249 MB on 12 Oct, 390 MB on 13 Oct, about 0.25 of what the node sent since the backup before) and, every seventh day, the whole database (14 Oct, 12:21 to 12:25 UTC: 1,285 MB of a 3,578 MB database, 0.36). Until the counter shows a burst after seen_after_utc (at least seen_min_gb beyond what a pass sends, pass_rate_mb_min), a pass counts the backup as sent: fraction of what the node sent since since_utc yesterday, the backup before taken out (at least min_gb, default_gb when not known), or on a full day max(full_gb, full_share x the database's size). At hold_until_utc with no burst seen nothing is held. scripts/schedule_check.py names a backup outside seen_after_utc to hold_until_utc, a full one on another day, or a full day without one."
+  "full_outside_line": true,
+  "why": "Decisions 0033 and 0035. Supabase's daily physical backup ships the pages changed since the one before (249 MB on 12 Oct, 390 MB on 13 Oct, about 0.25 of what the node sent since the backup before) and, every seventh day, the whole database (14 Oct, 12:21 to 12:25 UTC: 1,285 MB of a 3,578 MB database, 0.36). Until the counter shows a burst after seen_after_utc (at least seen_min_gb beyond what a pass sends, pass_rate_mb_min), a pass counts the backup as sent: fraction of what the node sent since since_utc yesterday, the backup before taken out (at least min_gb, default_gb when not known), or on a full day max(full_gb, full_share x the database's size). At hold_until_utc with no burst seen nothing is held. scripts/schedule_check.py names a backup outside seen_after_utc to hold_until_utc, a full one on another day, or a full day without one. Decision 0046 (16 Dec 2026): the full backup's day is learned from the counter (the newest day of the last 15 whose window sent at least half a full one; full_last is only the fallback: 14 Oct was a Wednesday, and from 3 Nov Supabase ran it on Tuesdays), and on a full day the backup is left out of what the line judges (full_outside_line): Supabase's weekly copy of the database (2.98 GB on 15 Dec) is past the line by itself, so counting it stopped every pass from Tuesday 11:16 to Wednesday 14:00 UTC."
  },
  "storage": {
   "disk_warn_used_pct": 92,

@@ -1709,6 +1709,56 @@ check("ledger: no reading before the day's start, or a counter that went back: '
       _mt.ledger_from([], 5e9, _U(13, 9, 0), {}, None)["used"] is None
       and _mt.ledger_from([(_U(13, 6, 0), 9e9)], 5e9, _U(13, 9, 0), {}, None)["used"] is None)
 
+# decision 0046: the full backup's day from the counter, and the full backup outside the line (15 and 16 Dec replayed)
+_D = lambda d, h, m: _dt.datetime(2026, 12, d, h, m, tzinfo=_dt.timezone.utc)  # noqa: E731
+_dd = _dt.date
+_fd = {_dd(2026, 12, 8): 2.855e9, _dd(2026, 12, 13): 0.196e9, _dd(2026, 12, 14): 0.249e9, _dd(2026, 12, 15): 2.981e9}
+check("full anchor: the newest day whose window sent half a full backup (15 Dec), not a daily one, not the schedule's",
+      _mt.full_anchor(_fd, 2.95e9, "2026-10-14") == (_dd(2026, 12, 15), "counter"))
+check("full anchor: nothing big in the counter, or nothing read: the schedule's full_last; neither: unknown",
+      _mt.full_anchor({_dd(2026, 12, 14): 0.249e9}, 2.95e9, "2026-10-14") == (_dd(2026, 10, 14), "schedule")
+      and _mt.full_anchor(None, 2.95e9, "2026-10-14") == (_dd(2026, 10, 14), "schedule")
+      and _mt.full_anchor({}, 2.95e9, None) == (None, None))
+_s46 = {"day_line_gb": 1.9, "backup": {"fraction": 0.3, "full_last": "2026-10-14", "full_gb": 1.4, "full_share": 0.37,
+                                      "full_outside_line": True},
+        "night": {"reserve_min_gb": 0.6, "publish_reserve_gb": 0.35}}
+# 16 Dec: the watchdog's day from 07:00, 0.12 GB sent by 13:30, no burst in the window
+_r16 = [(_D(15, 11, 20), 73.43e9), (_D(16, 6, 58), 73.797e9), (_D(16, 13, 30), 73.916e9)]
+_s35 = dict(_s46, backup=dict(_s46["backup"], full_outside_line=False))   # the rules before decision 0046
+_L = _mt.ledger_from(_r16, 73.916e9, _D(16, 13, 30), _s35, 7.973e9)
+check("ledger: on 16 Dec under full_last 14 Oct a Wednesday is still called full and 2.95 GB is held (the bug)",
+      _L["full_backup_day"] and _L["used"] > 1.9e9, _L)
+_L = _mt.ledger_from(_r16, 73.916e9, _D(16, 13, 30), _s46, 7.973e9, _fd)
+check("ledger: with the counter's days, 16 Dec is not a full day: a pass has its room from 07:00",
+      not _L["full_backup_day"] and _L["full_anchor"] == "2026-12-15 (counter)" and _L["used"] < 1.0e9, _L)
+# 15 Dec: passes from 06:34, the full backup at 11:13:49 to 11:16:52 (2.981 GB), a pass's reading after it
+_r15d = [(_D(14, 11, 20), 69.51e9), (_D(15, 6, 56), 70.25e9), (_D(15, 11, 13), 70.43e9), (_D(15, 11, 16), 73.411e9),
+         (_D(15, 11, 19), 73.413e9)]
+_fd8 = {_dd(2026, 12, 8): 2.855e9}
+_L = _mt.ledger_from(_r15d[:3], 70.43e9, _D(15, 11, 13), _s46, 7.973e9, _fd8)
+check("ledger: on 15 Dec before the backup the full one is left out of the line, not held: a pass keeps its room",
+      _L["full_backup_day"] and _L["backup_held"] == 0 and abs(_L["backup_outside_gb"] - 2.95) < 0.01
+      and abs(_L["used"] - (0.18e9 + 0.6e9)) < 1e6 and "decision 0046" in _L["backup_why"], _L)
+_L = _mt.ledger_from(_r15d, 73.413e9, _D(15, 11, 19), _s46, 7.973e9, _fd8)
+check("ledger: once seen, the backup's 2.98 GB is taken out of what the line judges (0.18 GB counted)",
+      _L["backup_held"] == 0 and abs(_L["counted"] - 0.182e9) < 1e6 and _L["backup_outside_gb"] == 2.981
+      and round(_L["sent"] / 1e9, 3) == 3.163, _L)
+_L = _mt.ledger_from(_r15d + [(_D(16, 0, 5), 73.48e9)], 73.48e9, _D(16, 0, 5), _s46, 7.973e9, _fd8)
+check("ledger: the night after it has its room again (1.9 - 0.249 counted - 0.35 publish)",
+      abs(_L["night_room"] - (1.9e9 - 0.249e9 - 0.35e9)) < 1e6, _L["night_room"])
+_L = _mt.ledger_from(_r15d[:3], 70.43e9, _D(15, 11, 13), dict(_s46, backup=dict(_s46["backup"], full_outside_line=False)),
+                     7.973e9, _fd8)
+check("ledger: without full_outside_line the full day holds its backup against the line as before (decision 0035)",
+      abs(_L["backup_held"] - 2.95e9) < 1e7 and _L["used"] > 1.9e9 and "backup_outside_gb" not in _L, _L)
+_L = _mt.ledger_from([(_D(15, 6, 56), 70.25e9)], 70.5e9, _D(15, 15, 0), _s46, 7.973e9, _fd8)
+check("ledger: a full day whose backup never came leaves nothing outside the line after hold_until",
+      "backup_outside_gb" not in _L and abs(_L["counted"] - 0.25e9) < 1e6, _L)
+_q = _mt.full_days_sql({"seen_after_utc": "10:30", "hold_until_utc": "14:00", "pass_rate_mb_min": 3, "seen_min_gb": 0.1})
+check("full days SQL: the window is 10:30 to 16:00 UTC, the burst test meter.bursts() uses, and no placeholder",
+      "time '10:30'" in _q and "time '16:00'" in _q and ">= 100000000" in _q and "%" not in _q, _q)
+check("full days SQL: a schedule time that is not HH:MM falls back to the default, never into the text",
+      "time '10:30'" in _mt.full_days_sql({"seen_after_utc": "10:30'; drop table x; --"}))
+
 # decision 0041: the line of a watchdog's day is its dated override when the schedule names that day
 _s41 = {"day_line_gb": 1.9, "day_line_overrides": {"2026-10-29": 4.0, "2026-10-30": 4.0, "2026-10-31": 4.0}}
 _O = lambda d, h, m: _dt.datetime(2026, 10 if d > 1 else 11, d, h, m, tzinfo=_dt.timezone.utc)  # noqa: E731

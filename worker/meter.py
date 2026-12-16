@@ -218,9 +218,58 @@ def night_spends(rs: list, now, nights: int = 3) -> list[float]:
     return out
 
 
-def ledger_from(rs: list, now_bytes: float, now, sched: dict, db_bytes: float | None = None) -> dict:
+def _hhmm(s, default: str) -> str:
+    """A schedule's "HH:MM" checked as a time (it goes into SQL as a literal), or the default."""
+    import datetime as _dt
+    try:
+        return _dt.datetime.strptime(str(s), "%H:%M").strftime("%H:%M")
+    except (TypeError, ValueError):
+        return default
+
+
+def full_days_sql(bk: dict) -> str:
+    """Per UTC day of the last 15, what the bursts in the backup window sent (decision 0046), as rows (day, bytes).
+
+    The full backup's day is learned from the counter, never from one fixed date: `full_last` said 14 Oct, a
+    Wednesday, and from 3 Nov Supabase ran the full backup on Tuesdays. Until 16 Dec every Tuesday's passes met a
+    3 GB backup they had not held for, and every Wednesday held 3.09 GB for a backup that never came, so no pass ran
+    before 14:00. The window is seen_after_utc to two hours past hold_until_utc (as scripts/schedule_check.py reads
+    it); a burst is what meter.bursts() calls one. Every value is a number or a checked time: the text is plain SQL,
+    so the Management API route (ops/day_passes.py) can send it as it is."""
+    import datetime as _dt
+    lo = _hhmm(bk.get("seen_after_utc"), "10:30")
+    hold = _dt.datetime.strptime(_hhmm(bk.get("hold_until_utc"), "14:00"), "%H:%M")
+    hi = min(hold + _dt.timedelta(hours=2), hold.replace(hour=23, minute=59)).strftime("%H:%M")
+    rate = float(bk.get("pass_rate_mb_min", 3)) * 1e6 / 60
+    mn = float(bk.get("seen_min_gb", 0.1)) * 1e9
+    return ("with r as (select e.at, e.bytes::float8 b, lag(e.bytes::float8) over w pb, lag(e.at) over w pa "
+            "from public.egress_counter e where e.at > now() - interval '15 days' window w as (order by e.at)) "
+            "select to_char(at at time zone 'UTC', 'YYYY-MM-DD') d, sum(b - pb)::float8 s from r "
+            "where pb is not null and b >= pb and at - pa <= interval '1 hour' "
+            f"and (b - pb) - {rate:.3f} * extract(epoch from at - pa) >= {mn:.0f} "
+            f"and (at at time zone 'UTC')::time >= time '{lo}' and (at at time zone 'UTC')::time < time '{hi}' "
+            "group by 1 order by 1")
+
+
+def full_anchor(full_days: dict | None, expected_full: float, fallback: str | None) -> tuple:
+    """(the date the cycle of full backups counts from, where it came from). The newest day of `full_days`
+    ({date: bytes}) whose backup window sent at least half a full backup's estimate: 'counter'. Otherwise the
+    schedule's full_last: 'schedule'. (None, None) when neither is known. A daily backup sent 0.15 to 0.5 GB from
+    1 Nov to 16 Dec 2026 and a full one 1.3 to 3.0, so half the estimate (1.47 GB of a 7.97 GB database) parts them."""
+    import datetime as _dt
+    big = [d for d, b in (full_days or {}).items() if b >= 0.5 * expected_full]
+    if big:
+        return max(big), "counter"
+    if fallback:
+        return _dt.date.fromisoformat(fallback), "schedule"
+    return None, None
+
+
+def ledger_from(rs: list, now_bytes: float, now, sched: dict, db_bytes: float | None = None,
+                full_days: dict | None = None) -> dict:
     """The watchdog's day as a pass and the night see it (pure; `rs` are the counter's readings sorted by time,
-    `db_bytes` the database's size for a full backup's estimate). See ledger()."""
+    `db_bytes` the database's size for a full backup's estimate, `full_days` what each recent day's backup window sent,
+    from full_days_sql()). See ledger()."""
     import datetime as _dt
     rs = [r for r in rs if r[0] <= now]   # a reading after `now` (clock skew, a replay) never counts (review, 15 Oct)
     bk, nt = sched.get("backup", {}), sched.get("night", {})
@@ -236,13 +285,16 @@ def ledger_from(rs: list, now_bytes: float, now, sched: dict, db_bytes: float | 
     seen_after, hold_until = t(bk.get("seen_after_utc", "10:30")), t(bk.get("hold_until_utc", "14:00"))
     seen = bursts(rs, seen_after, float(bk.get("pass_rate_mb_min", 3)) * 1e6 / 60,
                   float(bk.get("seen_min_gb", 0.1)) * 1e9) if now > seen_after else []
-    full_last = bk.get("full_last")
     every = int(bk.get("full_every_days", 7))
-    full = bool(full_last) and (day - _dt.date.fromisoformat(full_last)).days % every == 0
+    expected_full = max(float(bk.get("full_gb", 1.4)) * 1e9, float(bk.get("full_share", 0.37)) * (db_bytes or 0))
+    anchor, anchor_from = full_anchor(full_days, expected_full, bk.get("full_last"))
+    full = anchor is not None and (day - anchor).days % every == 0
+    out["full_anchor"] = None if anchor is None else f"{anchor.isoformat()} ({anchor_from})"
     # what the day's backup is expected to send
     if full:
-        expected = max(float(bk.get("full_gb", 1.4)) * 1e9, float(bk.get("full_share", 0.37)) * (db_bytes or 0))
-        what = f"today's full backup (every {every} days since {full_last}; 14 Oct: 1.285 GB)"
+        expected = expected_full
+        what = (f"today's full backup (every {every} days since {anchor.isoformat()}, "
+                f"{'seen in the counter' if anchor_from == 'counter' else 'from the schedule'})")
     else:
         base_from = t(bk.get("since_utc", "11:30")) - _dt.timedelta(days=1)
         base, _ = sent_since(rs, base_from, now_bytes)
@@ -282,6 +334,18 @@ def ledger_from(rs: list, now_bytes: float, now, sched: dict, db_bytes: float | 
         held, why = 0.0, f"no backup seen in the counter by {bk.get('hold_until_utc', '14:00')} UTC: none is held after it"
     else:
         held, why = expected, f"{expected / 1e9:.2f} GB held for {what}"
+    # decision 0046 (Vlad, 16 Dec 2026: keep collecting): Supabase's weekly full backup is the platform's work, not the
+    # index's. It alone (2.98 GB on 15 Dec) is past the 1.9 GB line, so counting it stopped every pass for 27 hours a
+    # week and the watchdog spoke anyway. On a full day, with backup.full_outside_line, the backup (held or seen) is
+    # left out of what the line judges; the watchdog is told to expect it on those days (SUPABASE_ALLOW).
+    got = sum(x[1] for x in seen) if seen else 0.0
+    counted = sent
+    if full and bk.get("full_outside_line") and (held or got):
+        out["backup_outside_gb"] = round((held + got) / 1e9, 3)
+        why = f"{why}; outside the line: Supabase's weekly full backup is not the index's work (decision 0046)"
+        counted = None if sent is None else max(0.0, sent - got)
+        held = 0.0
+    out["counted"] = counted
     out["backup_held"], out["backup_why"] = held, why
     out["full_backup_day"] = full
 
@@ -294,10 +358,10 @@ def ledger_from(rs: list, now_bytes: float, now, sched: dict, db_bytes: float | 
                             f"{', '.join(f'{x / 1e9:.2f}' for x in spends) or 'not read'} GB)")
     else:
         out["night_held"], out["night_why"] = 0.0, "tonight's run is in this day already"
-    out["used"] = None if sent is None else sent + held + out["night_held"]
+    out["used"] = None if counted is None else counted + held + out["night_held"]
     # what the night may still send before its publish and refresh (which always run) once the day is accounted
-    out["night_room"] = (None if sent is None else
-                         line - sent - held - float(nt.get("publish_reserve_gb", 0.35)) * 1e9)
+    out["night_room"] = (None if counted is None else
+                         line - counted - held - float(nt.get("publish_reserve_gb", 0.35)) * 1e9)
     return out
 
 
@@ -317,4 +381,19 @@ def ledger(conn, now_bytes: float, now, sched: dict) -> dict:
             pass
         rows, db_bytes = [], None
     rs = [(_utc(a), float(b)) for a, b in rows]
-    return ledger_from(rs, now_bytes, now, sched, db_bytes)
+    return ledger_from(rs, now_bytes, now, sched, db_bytes, full_days(conn, sched))
+
+
+def full_days(conn, sched: dict) -> dict | None:
+    """{date: bytes} from full_days_sql() (at most 15 rows), or None when it cannot be read (the schedule's full_last
+    is used then)."""
+    import datetime as _dt
+    try:
+        rows = conn.execute(full_days_sql(sched.get("backup", {}))).fetchall()
+        return {_dt.date.fromisoformat(str(d)): float(b) for d, b in rows}
+    except Exception:  # noqa: BLE001 - not known: the schedule's date stands in
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return None

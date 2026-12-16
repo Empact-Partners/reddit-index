@@ -184,10 +184,14 @@ class Run:
         self.meter.update({"day_sent_gb": round(led["sent"] / 1e9, 3), "since": led["since"],
                            "backup_held_gb": round(led["backup_held"] / 1e9, 3),
                            "night_held_gb": round(led["night_held"] / 1e9, 3)})
+        if led.get("backup_outside_gb"):   # decision 0046: the weekly full backup is not judged by the line
+            self.meter["backup_outside_gb"] = led["backup_outside_gb"]
         if led["used"] >= line:
             held = [w for v, w in ((led["backup_held"], led["backup_why"]), (led["night_held"], led["night_why"])) if v]
+            outside = (f", Supabase's full backup of {led['backup_outside_gb']:.2f} GB left out of it (decision 0046)"
+                       if led.get("backup_outside_gb") else "")
             self._line_reason = (f"the day's egress line: the database sent {led['sent'] / 1e9:.2f} GB in the "
-                                 f"watchdog's day, since {led['since']} (line {line / 1e9:g} GB, node counter)"
+                                 f"watchdog's day, since {led['since']} (line {line / 1e9:g} GB, node counter{outside})"
                                  + "".join(f", and {w}" for w in held))
 
     def night_room(self) -> dict | None:
