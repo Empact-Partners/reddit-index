@@ -13,8 +13,8 @@ is the ChatGPT subscription, which never goes on a server.
     classify starts at the other end); the day's 2 GB egress line on the node counter (waits for the next UTC day at
     1.90 GB, the same mark as ops/day_passes.py); the Codex weekly ceiling (stops); one receipt per UTC day.
 
-  ops/codex_lane.py pilot --model gpt-6-luna            # 300 GLM labels + 100 GLM rejections, compared; writes nothing
-  ops/codex_lane.py run --model gpt-6-luna --ceiling 45 # Jev then Codex over the backlog, until --until (detached)
+  ops/codex_lane.py pilot --model gpt-5.6-luna            # 300 GLM labels + 100 GLM rejections, compared; writes nothing
+  ops/codex_lane.py run --model gpt-5.6-luna --ceiling 45 # Jev then Codex over the backlog, until --until (detached)
 """
 from __future__ import annotations
 
@@ -339,8 +339,8 @@ def run(a) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("pilot"); p.add_argument("--model", default="gpt-6-luna"); p.add_argument("--width", type=int, default=4)
-    r = sub.add_parser("run"); r.add_argument("--model", default="gpt-6-luna"); r.add_argument("--width", type=int, default=4)
+    p = sub.add_parser("pilot"); p.add_argument("--model", default="gpt-5.6-luna"); p.add_argument("--width", type=int, default=4)
+    r = sub.add_parser("run"); r.add_argument("--model", default="gpt-5.6-luna"); r.add_argument("--width", type=int, default=4)
     r.add_argument("--until", default="2026-10-11T00:00", help="UTC; GLM's allowance is back by then")
     r.add_argument("--take-residue", action="store_true",
                    help="take what Jev looked at without the 26-hour line, wall or not (until --until)")
