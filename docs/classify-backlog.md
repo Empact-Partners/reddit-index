@@ -17,11 +17,11 @@ label, and the old classifier's "not this product" verdicts had only ever been k
    171,263 stored mentions were recorded that way on 2 October; 1,010 more on the same addresses also name the
    product in their text and go to the judges. The resolver no longer creates such mentions. Undo: delete the
    rows with `model_version = 'rule-parent-address-1'` from `public.mention_rejections`.
-2. **Jev** (TypeSafe, pinned `jev-1.13.0`) answers two separate questions for every mention, twenty to a
-   request: is the marked word this product, and how does the author feel about it. It settles a mention only
-   when both answers clear thresholds measured on a dev split (below).
-3. **GLM-5.3** judges everything else, with the old rubric word for word, a hundred mentions a job, through the
-   official Codex CLI, never in Z.ai's peak hours (06:00 to 10:00 UTC).
+2. **Jev** (TypeSafe, pinned `jev-1.16.0` since methodology 2.4.0; `jev-1.13.0` before) answers two separate
+   questions for every mention, twenty to a request: is the marked word this product, and how does the author feel
+   about it. It settles a mention only when both answers clear thresholds measured on a dev split (below).
+3. **GLM-5.4** (since 2.4.0; GLM-5.3 before) judges everything else, with the old rubric word for word, a hundred
+   mentions a job, through the official Codex CLI, never in Z.ai's peak hours (06:00 to 10:00 UTC).
 4. **Neither** answered: the mention stays in `public.classify_queue`, counted on the receipt as not checked,
    asked again next run (up to five times). It is never scored as anything.
 
@@ -54,11 +54,38 @@ on the other, twenty random splits, `report.held_out` in the thresholds file): J
 average (never less than 32.7%) at 95.6% agreement with GLM-5.3 (never less than 93.6%); on the full set it agrees
 with the old labels 88.9% of the time, more than GLM-5.3's own 81.5%. (The first held-out run, which reshuffled one
 list across the twenty splits instead of drawing each split fresh, measured 95.9%; that figure is in the 2.3.0
-methodology parameters, which are append-only. Both runs pick the same thresholds.) Pinned in
+methodology parameters, which are append-only. Both runs pick the same thresholds.) Pinned for 2.3.0 in
 `ops/classify_thresholds.json`: product at 0.90 (lets 1 of the 43 hand-checked non-product mentions through),
 positive 0.76, negative 0.81, no opinion 0.77, reject below 0.20 (0.4% of ordinary mentions).
 
 Measured cost of the measurements: Jev $0.13; GLM about 330 credits.
+
+## Methodology 2.4.0: GLM-5.4 and Jev 1.16.0 (17 December, decision 0047)
+
+The same stored draw, asked again: GLM-5.4 on the 2,155 mentions whose text is still stored (2,390 in October; the
+rest left with retention), Jev 1.16.0 on the same rows. Rubric, window, batch and effort unchanged.
+
+| | GLM-5.3 | GLM-5.4 |
+|---|---|---|
+| hand-checked "not this product" still stored, rejected | 7 of 17 | 12 of 17 |
+| hand-checked genuine still stored, wrongly rejected | 1 of 130 | 1 of 130 |
+| ordinary mentions called positive / negative | 17.6% / 15.9% | 18.3% / 14.3% |
+| agreement with the old labels, ordinary / hard | 81.7% / 91.6% | 80.7% / 94.4% |
+
+The two agree on 88.3% of ordinary mentions. Of 50 disagreements read by hand, GLM-5.4 was right 21 times, GLM-5.3
+16, either 13: GLM-5.4 drops opinions from lists, setups and gripes about a whole category, and is more often right
+that a word is not the product (8 of the 11 entity cases).
+
+| First reader, against GLM-5.4 (held out, twenty splits) | agreement (lowest split) | settled (lowest split) |
+|---|---|---|
+| Jev 1.13.0 | 95.6% (92.1%) | 32.2% (27.0%) |
+| **Jev 1.16.0** | **96.1% (95.0%)** | **72.1% (64.9%)** |
+
+Pinned in `ops/classify_thresholds.json` for `jev-1.16.0`: product at 0.80, positive 0.94, negative 0.93, no opinion
+0.50, reject below 0.08. The product line was set on the 17 hand-checked non-product mentions that are still
+stored, not 43: rebuild that set before the next calibration. Whole chain on the ordinary set, positive / negative:
+2.3.0 17.4% / 15.6%, 2.4.0 17.7% / 13.4%. Jev 1.16.0 calls 10 mentions neutral that GLM-5.4 rejects; neutral is not
+in a score's denominator. Cost of the measurements: GLM about 159 credits, Jev $0.05.
 
 ## Budgets for the one-time backlog (declared before the first job)
 
@@ -73,12 +100,14 @@ whichever ceiling comes first. It shares the daily sweep's lock, so the two neve
 
 ## The daily stage
 
-`ops/schedule.json` → `classify`: GLM-5.3, at most 3,000 credits and $1 of Jev a run, 60,000 mentions. A normal
-day of about 18,000 new mentions projects to about 1,350 credits and $0.40.
+`ops/schedule.json` → `classify`: GLM-5.4 since 2.4.0 (GLM-5.3 before), at most 8,000 credits and $3 of Jev a run,
+60,000 mentions (the caps and their reason are in the file). A normal day of about 18,000 new mentions projected to about 1,350 credits and $0.40 on 2.3.0; on
+2.4.0 Jev settles about twice as many and GLM-5.4 costs a third less a token.
 
 ## Known limit
 
 Mentions labelled before 25 August carry the old engines' labels, which give more opinions than GLM-5.3 does.
+Labels written under 2.3.0 keep their versions (`jev-1.13.0-absa-1`, `glm-5.3-absa-1`) and are not re-judged.
 Pages mix the two until the old labels are re-judged (about 481,000 mentions, about 36,000 credits at the same
 mix): an open item, not part of the backlog budget above.
 

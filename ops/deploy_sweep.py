@@ -137,7 +137,7 @@ def assemble(dest: str, cron: str | None = None, start: str | None = None) -> No
     shutil.copy(os.path.join(HELPERS, "typesafe.py"), os.path.join(dest, "api_helpers", "typesafe.py"))
     open(os.path.join(dest, "api_helpers", "tokens.py"), "w").write(TOKENS_SHIM)
     os.makedirs(os.path.join(dest, "codex-zai"))
-    cfg = ['model_provider = "ZAI"', 'model = "glm-5.3"', 'model_reasoning_effort = "low"',
+    cfg = ['model_provider = "ZAI"', 'model = "glm-5.4"', 'model_reasoning_effort = "low"',
            'model_catalog_json = "/app/codex-zai/models.json"', "",
            "[model_providers.ZAI]", 'name = "ZAI"', 'base_url = "https://api.z.ai/api/v1"',
            'wire_api = "responses"', 'env_key = "ZAI_API_KEY"']

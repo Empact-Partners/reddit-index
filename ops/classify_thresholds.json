@@ -1,78 +1,78 @@
 {
- "model": "jev-1.13.0",
- "measured": "2026-10-03T01:21:46+00:00",
- "reject_below": 0.2,
- "product_at": 0.9,
+ "model": "jev-1.16.0",
+ "measured": "2026-12-17T17:37:39+00:00",
+ "reject_below": 0.08,
+ "product_at": 0.8,
  "label_at": {
-  "pos": 0.76,
-  "neg": 0.81,
-  "neu": 0.77
+  "pos": 0.94,
+  "neg": 0.93,
+  "neu": 0.5
  },
  "report": {
   "n": {
-   "ordinary": 5000,
-   "hard": 1000,
-   "entity": 190
+   "ordinary": 1830,
+   "hard": 178,
+   "entity": 147
   },
   "label_pos": {
-   "at": 0.76,
-   "agreement": 0.963,
-   "decided": 135
+   "at": 0.94,
+   "agreement": 0.9626,
+   "decided": 214
   },
   "label_neg": {
-   "at": 0.81,
-   "agreement": 0.9655,
-   "decided": 87
+   "at": 0.93,
+   "agreement": 0.9632,
+   "decided": 136
   },
   "label_neu": {
-   "at": 0.77,
-   "agreement": 0.961,
-   "decided": 487
+   "at": 0.5,
+   "agreement": 0.9629,
+   "decided": 997
   },
   "ordinary": {
-   "n": 1991,
-   "decided": 709,
-   "agree_reference": 682,
-   "agree_old": 646,
-   "rejected": 8,
-   "rejected_reference_says_product": 2,
-   "settled_share": 0.36,
-   "agreement_reference": 0.9619,
-   "agreement_old": 0.9111
+   "n": 1827,
+   "decided": 1357,
+   "agree_reference": 1297,
+   "agree_old": 1206,
+   "rejected": 20,
+   "rejected_reference_says_product": 6,
+   "settled_share": 0.754,
+   "agreement_reference": 0.9558,
+   "agreement_old": 0.8887
   },
   "hard": {
-   "n": 199,
-   "decided": 97,
-   "agree_reference": 93,
-   "agree_old": 94,
+   "n": 178,
+   "decided": 155,
+   "agree_reference": 153,
+   "agree_old": 152,
    "rejected": 2,
-   "rejected_reference_says_product": 2,
-   "settled_share": 0.497,
-   "agreement_reference": 0.9588,
-   "agreement_old": 0.9691
+   "rejected_reference_says_product": 1,
+   "settled_share": 0.882,
+   "agreement_reference": 0.9871,
+   "agreement_old": 0.9806
   },
   "entity": {
-   "not_product_n": 43,
-   "product_n": 147,
-   "not_product_rejected": 3,
-   "not_product_sent_to_glm": 39,
-   "not_product_passed_as_product": 1,
+   "not_product_n": 17,
+   "product_n": 130,
+   "not_product_rejected": 4,
+   "not_product_sent_to_glm": 13,
+   "not_product_passed_as_product": 0,
    "product_wrongly_rejected": 0,
-   "auc": 0.9093
+   "auc": 0.9882
   },
-  "ordinary_wrongly_rejected": 8,
+  "ordinary_wrongly_rejected": 20,
   "reference": {
-   "model": "glm-5.3",
+   "model": "glm-5.4",
    "target": 0.96,
-   "glm_agrees_with_old": 0.8182
+   "glm_agrees_with_old": 0.8079
   },
   "note": "label_* agreement and 'ordinary' above are IN-SAMPLE (thresholds chosen on the same rows); 'held_out' is the number to quote",
   "held_out": {
    "splits": 20,
-   "settled_mean": 0.3645,
-   "settled_min": 0.3273,
-   "agreement_mean": 0.9556,
-   "agreement_min": 0.9356
+   "settled_mean": 0.7208,
+   "settled_min": 0.6488,
+   "agreement_mean": 0.9605,
+   "agreement_min": 0.9502
   }
  }
 }

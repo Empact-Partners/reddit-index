@@ -14,7 +14,7 @@ declared once, in `ops/schedule.json`. Stages, each resumable from what the data
 |---|---|---|---|
 | 1 | takedowns | every comment on a page re-checked against Reddit, then the longest-unchecked; deleted, removed or edited ones purged (`worker/takedown.py`) | 2,000 Reddit calls; a brake refuses to purge if over 15% look gone |
 | 2 | collect | new posts and recent comment trees from every scoring subreddit (`worker/collect.py`) | 13,000 calls, 40,000 new mentions, ends an hour before the deadline |
-| 3 | classify | new mentions labelled: a rule, then Jev, then GLM-5.3 (`worker/classify_sweep.py`, `docs/classify-backlog.md`) | 60,000 mentions, 3,000 GLM credits, $1 of Jev, never 06:00-10:00 UTC |
+| 3 | classify | new mentions labelled: a rule, then Jev 1.16.0, then GLM-5.4 (`worker/classify_sweep.py`, `docs/classify-backlog.md`, decision 0047) | 60,000 mentions, 3,000 GLM credits, $1 of Jev, never 06:00-10:00 UTC |
 | 4 | refresh | every brand whose data changed recomputed inside the database (`site.refresh_brand`) | |
 | 5 | score | score and rank every page (`worker/site_score.py`) | |
 | 6 | publish | changed pages expired on the site and the ones that must be proven fetched (`worker/site_publish.py`); a takedown's receipt is stamped only after its page was SEEN without the card | 7,000 pages |

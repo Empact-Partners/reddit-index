@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""Sentiment for new mentions: Jev decides what it is sure of, GLM-Flash takes the rest.
+"""Sentiment for new mentions: Jev decides what it is sure of, GLM takes the rest.
 
 Replaces the DeepSeek lane (worker/classify_api.py; DeepSeek is retired, doctrine G3). Shape, per the
 estate's doctrine (jev-assistant, G19 to G29):
 
-  * Jev (TypeSafe System One, pinned jev-1.13.0) answers two ORTHOGONAL questions per mention, twenty
+  * Jev (TypeSafe System One, pinned jev-1.16.0, LTSafe) answers two ORTHOGONAL questions per mention, twenty
     mentions a request: is the marked span this product at all (a yes/no probability), and how does the
     author feel about it (a distribution over positive / negative / no opinion / cannot tell). The old
     rubric was one chain of overriding clauses, the shape a verbatim port loses on; its rules are kept,
     word for word, as the guidance both questions read.
   * The precedence is arithmetic here, in code (decide()): a confident "not this product" is a rejection;
     a confident product AND a confident feeling is a label; everything else goes to GLM.
-  * GLM-5.3 gets the residue with the old rubric verbatim, a hundred mentions a job, through the official
-    Codex CLI on its own CODEX_HOME (G13), never at Z.ai's peak hours. GLM-5.3, not Flash: on the same 350
-    mentions Flash called half the real opinions "no opinion" (read by hand, 2026-10-02); GLM-5.3 kept them.
-  * Jev's thresholds were measured against GLM-5.3's own answers on 2,380 mentions, so a mention Jev settles
-    gets the label GLM-5.3 would have given it 95.6% of the time (held out over twenty splits).
+  * GLM-5.4 gets the residue with the old rubric verbatim, a hundred mentions a job, through the official
+    Codex CLI on its own CODEX_HOME (G13), never at Z.ai's peak hours. Not Flash: on the same 350 mentions
+    Flash called half the real opinions "no opinion" (read by hand, 2026-10-02). GLM-5.4 since methodology
+    2.4.0 (decision 0047, 17 Dec 2026).
+  * Jev's thresholds were measured against GLM-5.4's own answers on 2,155 mentions, so a mention Jev settles
+    gets the label GLM-5.4 would have given it 96.1% of the time (held out over twenty splits; 72% settled).
   * What neither judged is `not_checked`: it stays in the queue, is counted on the receipt, and is never
     scored, never written, never cached (G29).
 
 Thresholds come from ops/classify_calibrate.py, measured against the existing labels on a dev split, and
 are pinned in ops/classify_thresholds.json with the model version they were measured on.
 
-Writes: public.mention_sentiment (model_version jev-1.13.0-absa-1 or glm-5.3-absa-1) and
+Writes: public.mention_sentiment (model_version jev-1.16.0-absa-1 or glm-5.4-absa-1) and
 public.mention_rejections. Both fire the triggers that mark the brand's page for refresh.
 
 Egress: the text a judge reads leaves the database, so fetch_items counts its bytes in READ_BYTES and the
@@ -46,17 +47,19 @@ sys.path.insert(0, HERE)
 
 from rubric import SYSTEM as RUBRIC, mark_target  # noqa: E402  the calibrated rubric, verbatim
 
-JEV_MODEL = "jev-1.13.0"
-MV_JEV = "jev-1.13.0-absa-1"
-GLM_MODELS = {"glm-5.3-flash": "glm-5.3-flash-absa-1", "glm-5.3": "glm-5.3-absa-1"}
+JEV_MODEL = "jev-1.16.0"
+MV_JEV = "jev-1.16.0-absa-1"
+GLM_MODELS = {"glm-5.3-flash": "glm-5.3-flash-absa-1", "glm-5.3": "glm-5.3-absa-1",  # models: keep (2.3.0 labels and the undo)
+              "glm-5.4": "glm-5.4-absa-1"}
 LABEL_CODE = {"neu": 0, "pos": 1, "neg": 2, "abstain": 3}
 JEV_BATCH = 20
 GLM_BATCH = 100
 THRESHOLDS = os.path.join(ROOT, "ops", "classify_thresholds.json")
-GLM_DEFAULT = "glm-5.3"
+GLM_DEFAULT = "glm-5.4"
 # Z.ai credits per 10,000 tokens at peak (uncached input, cached input, output); half that off-peak.
 # The glm-assistant formula, checked against ~/.claude/scripts/zai_credits.py on 2026-10-02.
-GLM_RATES = {"glm-5.3-flash": (2.3, 0.56, 8.0), "glm-5.3": (6.9, 1.7, 24.0)}
+GLM_RATES = {"glm-5.3-flash": (1.15, 0.28, 4.0), "glm-5.3": (6.9, 1.7, 24.0),  # models: keep (2.3.0 and the undo)
+             "glm-5.4": (4.6, 1.1, 16.0)}
 READ_BYTES = 0
 
 # ---------------------------------------------------------------------------------------------- items

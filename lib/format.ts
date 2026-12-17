@@ -5,8 +5,8 @@
 
 /** The published method version. Its frozen parameters are the rows of public.methodology_params with this
  *  version (append-only). 2.3.0, 2026-10-03: mentions judged not about the company are not counted; the
- *  parent-web-address rule; Jev then GLM-5.3. */
-export const METHODOLOGY_VERSION = "2.3.0";
+ *  parent-web-address rule; Jev then GLM-5.3. 2.4.0, 2026-12-17: Jev 1.16.0 then GLM-5.4 (decision 0047). */
+export const METHODOLOGY_VERSION = "2.4.0";
 
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

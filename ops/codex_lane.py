@@ -13,8 +13,8 @@ is the ChatGPT subscription, which never goes on a server.
     classify starts at the other end); the day's 2 GB egress line on the node counter (waits for the next UTC day at
     1.90 GB, the same mark as ops/day_passes.py); the Codex weekly ceiling (stops); one receipt per UTC day.
 
-  ops/codex_lane.py pilot --model gpt-5.6-luna            # 300 GLM labels + 100 GLM rejections, compared; writes nothing
-  ops/codex_lane.py run --model gpt-5.6-luna --ceiling 45 # Jev then Codex over the backlog, until --until (detached)
+  ops/codex_lane.py pilot --model gpt-6-luna --model 'gpt-5.6-luna!!' --reference glm-5.4   # the same 400, compared; writes nothing
+  ops/codex_lane.py run --ceiling 45      # Jev then Codex (gpt-5.6-luna, exact) over the backlog, until --until (detached)
 """
 from __future__ import annotations
 
@@ -139,6 +139,16 @@ def judge(items: list[dict], model: str, stage: str, ceiling: float | None, widt
                                  .encode()).hexdigest()[:16]
         jobs.append(make_job(spec, key, prompt(chunk), schema(len(chunk), d), out, d))
         spans.append((s, len(chunk)))
+    # the label names the model that runs: read the -m the Codex command will carry. On 17 Dec an exact pin
+    # ("gpt-5.6-luna!") was resolved twice by codex_direct (Job.__post_init__, then _build_cmd), so it ran gpt-6-luna;
+    # here that would have written gpt-6-luna answers under a gpt-5.6-luna label. Refused, never relabelled.
+    import codex_direct
+    cmd = codex_direct._build_cmd(jobs[0], jobs[0].model, jobs[0].schema, d) if jobs else []
+    ran = cmd[cmd.index("-m") + 1] if "-m" in cmd else model.rstrip("!")
+    if f"{ran}-absa-1" != mv(model):
+        raise SystemExit(f"Codex would run {ran} while the labels would say {mv(model)}: refused. An exact pin is "
+                         f"moved by codex_direct's second resolve; until that is fixed, pin with two marks "
+                         f"('{model.rstrip('!')}!!').")
     run_wave(jobs, spec, stage=stage, width=width, items_total=len(items), marker_dir=d, marker_name="CODEX_CEILING_HIT")
     verdicts: list[tuple | None] = [None] * len(items)
     for job, (s, n) in zip(jobs, spans):
@@ -152,44 +162,93 @@ def judge(items: list[dict], model: str, stage: str, ceiling: float | None, widt
 
 
 def mv(model: str) -> str:
-    return f"{model}-absa-1"
+    """The label version. An id ending in "!" (taken exactly by codex_job, never moved to the newest of its tier)
+    labels as the id itself."""
+    return f"{model.rstrip('!')}-absa-1"
 
 
 # ---------------------------------------------------------------------------------------------- pilot
 
 def pilot(a) -> int:
+    """400 recent mentions GLM-5.3 judged (300 labels, 100 rejections), each --model on the same 400, compared with
+    GLM-5.3's verdicts and, with --reference, with that GLM model's answers on the same mentions (decision 0047: the
+    lane's next model is compared with GLM-5.4). The draw and the reference's answers are kept on disk per day, so a
+    second run never pays twice. Writes no label."""
     import db
+    day = dt.date.today()
+    draw = STATE / f"pilot-draw-{day}.json"
     with db.connect() as c:
-        lab = c.execute("select m.brand_id, m.doc_id, m.created_utc, s.label from public.mention_sentiment s "
-                        "join public.mentions m on m.doc_id = s.doc_id and m.brand_id = s.brand_id "
-                        "where s.model_version = 'glm-5.3-absa-1' and s.scored_at > now() - interval '10 days' "
-                        "order by md5(s.doc_id || s.brand_id) limit 300").fetchall()
-        rej = c.execute("select m.brand_id, m.doc_id, m.created_utc from public.mention_rejections r "
-                        "join public.mentions m on m.doc_id = r.doc_id and m.brand_id = r.brand_id "
-                        "where r.model_version = 'glm-5.3-absa-1' and r.rejected_at > now() - interval '10 days' "
-                        "order by md5(r.doc_id || r.brand_id) limit 100").fetchall()
+        if draw.exists():
+            d = json.loads(draw.read_text())
+            lab, rej = [tuple(x) for x in d["lab"]], [tuple(x) for x in d["rej"]]
+        else:
+            lab = c.execute("select m.brand_id, m.doc_id, m.created_utc, s.label from public.mention_sentiment s "
+                            "join public.mentions m on m.doc_id = s.doc_id and m.brand_id = s.brand_id "
+                            "where s.model_version = 'glm-5.3-absa-1' and s.scored_at > now() - interval '10 days' "  # models: keep (the 2.3.0 labels the pilot reads)
+                            "order by md5(s.doc_id || s.brand_id) limit 300").fetchall()
+            rej = c.execute("select m.brand_id, m.doc_id, m.created_utc from public.mention_rejections r "
+                            "join public.mentions m on m.doc_id = r.doc_id and m.brand_id = r.brand_id "
+                            "where r.model_version = 'glm-5.3-absa-1' and r.rejected_at > now() - interval '10 days' "  # models: keep (the 2.3.0 rejections the pilot reads)
+                            "order by md5(r.doc_id || r.brand_id) limit 100").fetchall()
+            STATE.mkdir(parents=True, exist_ok=True)
+            draw.write_text(json.dumps({"lab": lab, "rej": rej}, default=str))
         truth = {(b, d): {0: "neu", 1: "pos", 2: "neg", 3: "abstain"}[l] for b, d, _, l in lab}
         truth.update({(b, d): "reject" for b, d, _ in rej})
         items = cs.fetch_items(c, [(b, d, t) for b, d, t, *_ in lab] + [(b, d, t) for b, d, t in rej])
     items.sort(key=lambda it: (it["brand_id"], it["doc_id"]))
-    stage = f"pilot-{a.model}-{dt.date.today()}"
-    t0 = time.time()
-    v = judge(items, a.model, stage, None, width=a.width)
-    agree, conf_m = 0, collections.Counter()
-    answered = 0
-    for it, x in zip(items, v):
-        g = truth[(it["brand_id"], it["doc_id"])]
-        c_ = x[0] if x else "none"
-        answered += x is not None
-        agree += c_ == g
-        conf_m[(g, c_)] += 1
-    use = [] if a.model.startswith("claude-") else job_usage(STATE / stage)
-    toks = sum(r.get("input", 0) for r in use)
-    print(json.dumps({"model": a.model, "items": len(items), "answered": answered, "agree_with_glm": agree,
-                      "agreement": round(agree / max(1, answered), 3), "minutes": round((time.time() - t0) / 60, 1),
-                      "input_tokens": toks, "input_per_item": round(toks / max(1, len(items))),
-                      "searches": sum(r.get("searches", 0) for r in use),
-                      "glm_vs_codex": {f"{g}->{c}": n for (g, c), n in sorted(conf_m.items())}}, indent=1))
+    refs = {}
+    if a.reference:
+        f = STATE / f"pilot-ref-{a.reference}-{day}.json"
+        if f.exists():
+            refs = {tuple(k.split("|", 1)): v for k, v in json.loads(f.read_text()).items()}
+        else:
+            if cs.glm_peak_now():
+                raise SystemExit("Z.ai peak hours (06:00-10:00 UTC): the reference is not asked now")
+            g, spend = cs.glm_judge(items, model=a.reference)
+            refs = {(str(it["brand_id"]), it["doc_id"]): (v[0] if v else None) for it, v in zip(items, g)}
+            f.write_text(json.dumps({f"{b}|{d}": v for (b, d), v in refs.items()}))
+            log(f"reference {a.reference}: {sum(v is not None for v in refs.values())} of {len(items)} answered, "
+                f"{spend['credits']} credits")
+    report = {"items": len(items), "glm53_rejections": len(rej)}
+    if refs:
+        rv = [refs.get((str(it["brand_id"]), it["doc_id"])) for it in items]
+        report["reference"] = {"model": a.reference, "answered": sum(v is not None for v in rv),
+                               "rejections": sum(v == "reject" for v in rv),
+                               "agrees_with_glm53": sum(v == truth[(it["brand_id"], it["doc_id"])]
+                                                        for it, v in zip(items, rv))}
+    for model in a.model:
+        stage = f"pilot-{model.rstrip('!')}-{day}"
+        t0 = time.time()
+        v = judge(items, model, stage, None, width=a.width)
+        agree = agree_ref = answered = answered_ref = rej_ok = rej_ref_ok = false_rej = 0
+        conf_m = collections.Counter()
+        for it, x in zip(items, v):
+            key = (it["brand_id"], it["doc_id"])
+            g, c_ = truth[key], (x[0] if x else "none")
+            answered += x is not None
+            agree += c_ == g
+            rej_ok += g == "reject" and c_ == "reject"
+            conf_m[(g, c_)] += 1
+            r = refs.get((str(it["brand_id"]), it["doc_id"]))
+            if r is not None and x is not None:
+                answered_ref += 1
+                agree_ref += c_ == r
+                rej_ref_ok += r == "reject" and c_ == "reject"
+                false_rej += r != "reject" and c_ == "reject"
+        use = [] if model.startswith("claude-") else job_usage(STATE / stage)
+        toks = sum(r.get("input", 0) for r in use)
+        report[model] = {"answered": answered, "agree_with_glm53": agree,
+                         "agreement_glm53": round(agree / max(1, answered), 3), "glm53_rejections_matched": rej_ok,
+                         "minutes": round((time.time() - t0) / 60, 1), "input_tokens": toks,
+                         "input_per_item": round(toks / max(1, len(items))),
+                         "searches": sum(r.get("searches", 0) for r in use),
+                         "glm53_vs_codex": {f"{g}->{c}": n for (g, c), n in sorted(conf_m.items())}}
+        if refs:
+            report[model].update({"agreement_reference": round(agree_ref / max(1, answered_ref), 3),
+                                  "reference_rejections_matched": rej_ref_ok,
+                                  "rejected_where_reference_saw_the_product": false_rej})
+    print(json.dumps(report, indent=1))
+    (STATE / f"pilot-report-{day}.json").write_text(json.dumps(report, indent=1))
     return 0
 
 
@@ -339,8 +398,13 @@ def run(a) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("pilot"); p.add_argument("--model", default="gpt-5.6-luna"); p.add_argument("--width", type=int, default=4)
-    r = sub.add_parser("run"); r.add_argument("--model", default="gpt-5.6-luna"); r.add_argument("--width", type=int, default=4)
+    p = sub.add_parser("pilot"); p.add_argument("--model", action="append", required=True,
+                                                help="repeat to compare models on the same 400; an id ending in ! is taken exactly")
+    p.add_argument("--width", type=int, default=4)
+    p.add_argument("--reference", help="a GLM model asked on the same 400, e.g. glm-5.4")
+    # decision 0047: gpt-6-luna failed its pilot (17 Dec), so the lane stays on the model 0021 accepted, taken exactly.
+    # Two marks survive codex_direct's two resolves; judge() refuses if the model that would run is not the label's.
+    r = sub.add_parser("run"); r.add_argument("--model", default="gpt-5.6-luna!!"); r.add_argument("--width", type=int, default=4)
     r.add_argument("--until", default="2026-10-11T00:00", help="UTC; GLM's allowance is back by then")
     r.add_argument("--take-residue", action="store_true",
                    help="take what Jev looked at without the 26-hour line, wall or not (until --until)")
