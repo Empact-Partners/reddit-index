@@ -9,7 +9,7 @@ from a pointer this script keeps:
   1. takedowns   every document on a page is checked against Reddit; deleted, removed and edited ones are
                  purged (worker/takedown.py). First, so collection can never spend the calls it needs.
   2. collect     new posts and recent comment trees (worker/collect.py), inside the call, row and time caps
-  3. classify    new mentions labelled: Jev in front, GLM-5.3 on the uncertain band
+  3. classify    new mentions labelled: Jev in front, GLM-5.4 on the uncertain band
                  (worker/classify_sweep.py; skipped, and said so, while it is not enabled)
   4. refresh     every brand whose data changed recomputed in the database (site.refresh_brand)
   5. score       score and rank every page (worker/site_score.py)

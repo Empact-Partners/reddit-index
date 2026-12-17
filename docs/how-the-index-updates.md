@@ -22,7 +22,7 @@ runs about 512 a day). Pages are only fetched while the listing is still ahead
 of the watermark, so a quiet subreddit still costs one call.
 
 Classification follows in the same run: a rule first (a link to a parent company's web address is not a
-mention of one of its products), then Jev for the mentions it is sure of, then GLM-5.3 for the rest, with
+mention of one of its products), then Jev for the mentions it is sure of, then GLM-5.4 for the rest, with
 "not this product" recorded where it survives any machine (`docs/classify-backlog.md`). Each stage records
 what it did and the next one runs whatever the last one managed, so one slow lane never stops the site
 from updating with data it already has.

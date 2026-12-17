@@ -31,6 +31,15 @@ old labels are still reported beside it, for comparison.
   ops/classify_calibrate.py            # draw, ask Jev (about $0.15), choose, write thresholds
   ops/classify_glm_pilot.py --model glm-5.3 --ordinary 2000 --hard 200   # the reference (about 280 credits)
   ops/classify_calibrate.py --reuse    # re-choose from the stored answers, no spend
+
+Decision 0047 (methodology 2.4.0): the reference became GLM-5.4's answers on the same mentions, and Jev's newest
+version was measured beside the pinned one. --reference names the reference's answer file; --jev-model names the Jev
+version, whose answers are stored per version (jev_answers.json is jev-1.13.0's); --reask asks that version again on
+the stored draw's rows that still have text and that the reference judged (about $0.05 for jev-1.16.0); --out writes
+the thresholds somewhere else, so two versions can be compared before either is pinned.
+
+  ops/classify_calibrate.py --reuse --reference glm-5.4                                  # jev-1.13.0 against GLM-5.4
+  ops/classify_calibrate.py --reask --reference glm-5.4 --jev-model jev-1.16.0 --out /tmp/t116.json
 """
 from __future__ import annotations
 
@@ -85,7 +94,7 @@ def draw(conn) -> list[dict]:
 
 
 def attach_reference(rows: list[dict], path: str) -> int:
-    """r["ref"] = GLM-5.3's label (pos / neg / neu / reject), where it answered."""
+    """r["ref"] = the reference model's label (pos / neg / neu / reject), where it answered."""
     ref = {(g["brand_id"], g["doc_id"]): g["glm"][0] for g in json.load(open(path)) if g.get("glm")}
     n = 0
     for r in rows:
@@ -96,7 +105,7 @@ def attach_reference(rows: list[dict], path: str) -> int:
     return n
 
 
-def choose(rows: list[dict], target: float = 0.96) -> dict:
+def choose(rows: list[dict], target: float = 0.96, jev_model: str = "jev-1.13.0", reference: str = "glm-5.3") -> dict:
     ordinary = [r for r in rows if r["set"] == "ordinary" and r.get("jev") and r.get("ref")]
     e_on = sorted(r["jev"]["e"] for r in ordinary)
     reject_below = e_on[max(0, int(len(e_on) * 0.01) - 1)] if e_on else 0.0
@@ -161,11 +170,11 @@ def choose(rows: list[dict], target: float = 0.96) -> dict:
         "auc": auc([r["jev"]["e"] for r in pos], [r["jev"]["e"] for r in neg]),
     }
     report["ordinary_wrongly_rejected"] = sum(r["jev"]["e"] <= t["reject_below"] for r in ordinary)
-    report["reference"] = {"model": "glm-5.3", "target": target,
+    report["reference"] = {"model": reference, "target": target,
                            "glm_agrees_with_old": round(sum(r["ref"] == r["old"] for r in ordinary) / max(1, len(ordinary)), 4)}
     report["note"] = ("label_* agreement and 'ordinary' above are IN-SAMPLE (thresholds chosen on the same rows); "
                       "'held_out' is the number to quote")
-    return {"model": "jev-1.13.0", "measured": None, "thresholds": t, "report": report}
+    return {"model": jev_model, "measured": None, "thresholds": t, "report": report}
 
 
 def held_out(rows: list[dict], target: float = 0.96, splits: int = 20) -> dict:
@@ -204,12 +213,37 @@ def auc(pos: list[float], neg: list[float]) -> float | None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reuse", action="store_true")
+    ap.add_argument("--reask", action="store_true", help="ask --jev-model on the stored draw's reference rows")
+    ap.add_argument("--reference", default="glm-5.3", help="the reference's answers: glm_answers.<this>.json")  # models: keep (2.3.0's reference)
+    ap.add_argument("--jev-model", default="jev-1.13.0")
+    ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     os.makedirs(CACHE, exist_ok=True)
-    path = os.path.join(CACHE, "jev_answers.json")
+    first = os.path.join(CACHE, "jev_answers.json")             # the draw of 2 Oct, answered by jev-1.13.0
+    path = first if a.jev_model == "jev-1.13.0" else os.path.join(CACHE, f"jev_answers.{a.jev_model}.json")
+    ref_path = os.path.join(CACHE, f"glm_answers.{a.reference}.json")
     import datetime as dt
     if a.reuse:
         rows = json.load(open(path))
+    elif a.reask:
+        import db
+        import classify_sweep as cs
+        cs.JEV_MODEL = a.jev_model
+        judged = {(g["brand_id"], g["doc_id"]) for g in json.load(open(ref_path)) if g.get("glm")}
+        rows = [{k: v for k, v in r.items() if k != "jev"} for r in json.load(open(first))
+                if r["set"] == "entity" or (r["brand_id"], r["doc_id"]) in judged]
+        with db.connect() as conn:
+            conn.autocommit = True
+            items = cs.fetch_items(conn, [(r["brand_id"], r["doc_id"], r["created_utc"]) for r in rows])
+        by_key = {(it["brand_id"], it["doc_id"]): it for it in items}
+        gone = sum((r["brand_id"], r["doc_id"]) not in by_key for r in rows)
+        rows = [r for r in rows if (r["brand_id"], r["doc_id"]) in by_key]
+        answers = cs.jev_judge([by_key[(r["brand_id"], r["doc_id"])] for r in rows])
+        for r, j in zip(rows, answers):
+            r["jev"] = j
+        print(f"{a.jev_model}: {sum(r['jev'] is not None for r in rows)} of {len(rows)} answered "
+              f"({gone} of the draw's rows no longer have text), ${cs.jev_judge.last_usd:.4f}")
+        json.dump(rows, open(path, "w"))
     else:
         import db
         import classify_sweep as cs
@@ -226,13 +260,13 @@ def main() -> int:
             r["created_utc"] = str(r["created_utc"])
         print(f"Jev: {sum(r['jev'] is not None for r in rows)} of {len(rows)} answered, ${cs.jev_judge.last_usd:.4f}")
         json.dump(rows, open(path, "w"))
-    n_ref = attach_reference(rows, os.path.join(CACHE, "glm_answers.glm-5.3.json"))
-    print(f"reference: GLM-5.3 answered {n_ref} of the calibration mentions")
-    result = choose(rows)
+    n_ref = attach_reference(rows, ref_path)
+    print(f"reference: {a.reference} answered {n_ref} of the calibration mentions; Jev: {a.jev_model}")
+    result = choose(rows, jev_model=a.jev_model, reference=a.reference)
     result["report"]["held_out"] = held_out(rows)
     result["measured"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     result["answered"] = sum(r.get("jev") is not None for r in rows)
-    with open(OUT, "w") as f:
+    with open(a.out, "w") as f:
         json.dump({"model": result["model"], "measured": result["measured"], **result["thresholds"],
                    "report": result["report"]}, f, indent=1)
     print(json.dumps(result["report"], indent=1))

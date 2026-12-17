@@ -29,7 +29,7 @@ one of them stored, classified, and linkable back to its source. Built by
    ▼
  1 takedowns   worker/takedown.py      every card on the site re-probed; deleted or edited comments purged
  2 collect     worker/collect.py       the core subreddits first; caps 15,000 Reddit calls, 40,000 mentions
- 3 classify    worker/classify_sweep.py  Jev first, GLM-5.3 on what Jev cannot settle (decision 0017)
+ 3 classify    worker/classify_sweep.py  Jev first, GLM-5.4 on what Jev cannot settle (decisions 0017, 0047)
  4 refresh     site.refresh_brand()    one row per company page in schema `site`, recomputed in Postgres
  5 score       worker/site_score.py    scores and ranks stored, so a board and a page cannot disagree
  6 publish     worker/site_publish.py  changed pages expired, fetched, and their hash proven on the site

@@ -88,7 +88,7 @@ check("glm: prompt numbers items i1..iN", "### i1\n" in cs.glm_prompt([
 import time as _time  # noqa: E402
 
 _items = [{"subreddit": "x", "thread": "t", "brand_name": "B", "text": "hello"}] * 150
-_out, _spend = cs.glm_judge(_items, in_flight=2, model="glm-5.3", deadline=_time.time() - 1)
+_out, _spend = cs.glm_judge(_items, in_flight=2, model="glm-5.4", deadline=_time.time() - 1)
 check("glm: past the deadline no job starts and no item counts as asked",
       _spend["skipped_jobs"] == 2 and _spend["failed_jobs"] == 0 and not any(_spend["asked"]) and _out == [None] * 150)
 
@@ -105,22 +105,22 @@ def _flaky(chunk, model, timeout=900):
 
 
 cs.glm_job, cs.time.sleep = _flaky, (lambda s: None)
-_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.3", deadline=_time.time() + 3600)
+_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.4", deadline=_time.time() + 3600)
 check("glm: a rate-limited batch is retried and answered",
       _spend["retried_jobs"] == 2 and _spend["failed_jobs"] == 0 and all(_spend["asked"]) and _out[0] == ("pos", 0.9))
 cs.glm_job = lambda chunk, model, timeout=900: (None, {"_error": "Rate limit reached for requests"})
-_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.3", deadline=_time.time() + 3600)
+_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.4", deadline=_time.time() + 3600)
 check("glm: a lasting rate limit is reported as the limit, items not asked",
       _spend["rate_limited"] and _spend["failed_jobs"] == 2 and not any(_spend["asked"]) and _spend["retried_jobs"] == 6)
 cs.glm_job = lambda chunk, model, timeout=900: (None, {"_error": "401 unauthorized"})
-_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.3", deadline=_time.time() + 3600)
+_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.4", deadline=_time.time() + 3600)
 check("glm: another error is not retried and not called a rate limit",
       not _spend["rate_limited"] and _spend["retried_jobs"] == 0 and _spend["failed_jobs"] == 2)
 # Z.ai's content filter (24 Oct 2026, run b0c62ee1): the items were asked and refused, so they count a try; it is not
 # GLM being down, and nothing is retried
 cs.glm_job = lambda chunk, model, timeout=900: (None, {"_error": "System detected potentially unsafe or sensitive "
                                                                  "content in input or generation. Please avoid using"})
-_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.3", deadline=_time.time() + 3600)
+_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.4", deadline=_time.time() + 3600)
 check("glm: a content-filter refusal counts the items' try and is not retried",
       _spend["content_refused_jobs"] == 2 and _spend["content_refused_items"] == len(_out) and all(_spend["asked"])
       and _spend["retried_jobs"] == 0 and not _spend["rate_limited"] and not any(_out))
@@ -130,7 +130,7 @@ _WALL = ("rate limit exceeded: Weekly/Monthly Limit Exhausted. Your limit will r
 check("glm: a wall error is read as UTC from Beijing time", cs.glm_wall_until(_WALL) == "2026-10-10T13:12:22+00:00")
 check("glm: a plain rate limit is not a wall", cs.glm_wall_until("Rate limit reached for requests") is None)
 cs.glm_job = lambda chunk, model, timeout=900: (None, {"_error": _WALL})
-_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.3", deadline=_time.time() + 3600)
+_out, _spend = cs.glm_judge(_items[:200], in_flight=2, model="glm-5.4", deadline=_time.time() + 3600)
 check("glm: a used-up allowance is not retried and not called a rate limit",
       _spend.get("walled_until") == "2026-10-10T13:12:22+00:00" and _spend["retried_jobs"] == 0
       and not _spend["rate_limited"] and not any(_spend["asked"]))
@@ -158,6 +158,19 @@ check("glm: no recorded wall", cs.known_glm_wall(_Conn(None)) is None)
 check("glm: a wall whose time has passed lets GLM back in mid-run",
       not cs._walled({"glm_walled_until": "2020-01-01T00:00:00+00:00"}) and cs._walled({"glm_walled_until": "2999-01-01T00:00:00+00:00"}))
 cs.glm_job, cs.time.sleep = _real_job, _real_sleep
+
+# ---- the pinned engines agree with each other (decision 0047, methodology 2.4.0) -------------------------
+import json as _json  # noqa: E402
+_thr = _json.load(open(os.path.join(ROOT, "ops", "classify_thresholds.json")))
+_sched = _json.load(open(os.path.join(ROOT, "ops", "schedule.json")))["classify"]
+_deploy = open(os.path.join(ROOT, "ops", "deploy_sweep.py")).read()
+check("engines: the thresholds were measured on the Jev the sweep runs", _thr.get("model") == cs.JEV_MODEL,
+      (_thr.get("model"), cs.JEV_MODEL))
+check("engines: Jev's labels carry the version that ran", cs.MV_JEV == f"{cs.JEV_MODEL}-absa-1", cs.MV_JEV)
+check("engines: the schedule's GLM is the default, labelled and priced",
+      _sched.get("glm_model") == cs.GLM_DEFAULT and cs.GLM_DEFAULT in cs.GLM_MODELS and cs.GLM_DEFAULT in cs.GLM_RATES,
+      (_sched.get("glm_model"), cs.GLM_DEFAULT))
+check("engines: the image's Codex config names the schedule's GLM", f'model = "{cs.GLM_DEFAULT}"' in _deploy)
 
 # ---- Jev's precedence as arithmetic ----------------------------------------------------------------------
 T = {"reject_below": 0.2, "product_at": 0.9, "label_at": {"pos": 0.76, "neg": 0.81, "neu": 0.77}}
@@ -1438,7 +1451,7 @@ try:
     _r3 = {"jev_decided": 0, "glm_decided": 0, "labelled": 0, "rejected": 0, "not_checked": 0, "jev_usd": 0.0,
            "glm_credits": 0.0, "allowance_used": None}
     _q3 = _QConn(_keys)
-    _cs3._loop(_q3, {}, {}, "glm-5.3", _r3, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None, lambda *a, **k: None)
+    _cs3._loop(_q3, {}, {}, "glm-5.4", _r3, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None, lambda *a, **k: None)
     check("peak hours: Jev's settled share is written, GLM is not asked, the residue keeps its tries, and only items "
           "Jev has not seen are taken",
           _asked_glm == [] and _written == [(["positive", None, None], [True, False, False])]
@@ -1448,7 +1461,7 @@ try:
     _cs3.glm_peak_now = lambda: False
     _r4 = dict(_r3, labelled=0, jev_decided=0, glm_decided=0, not_checked=0)
     _r4.pop("glm_peak")
-    _cs3._loop(_QConn(_keys), {}, {}, "glm-5.3", _r4, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None,
+    _cs3._loop(_QConn(_keys), {}, {}, "glm-5.4", _r4, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None,
                lambda *a, **k: None)
     check("off peak: GLM takes Jev's residue as before", _asked_glm == [2] and _r4["labelled"] == 3
           and "glm_peak" not in _r4, (_asked_glm, _r4))
@@ -1475,7 +1488,7 @@ try:
                         and "<= now()" not in sql) else [])
             return type("R", (), {"fetchall": lambda s: rows, "fetchone": lambda s: (0,), "rowcount": 0})()
     _r5 = dict(_r3, labelled=0, jev_decided=0, not_checked=0, allowance_used=None)
-    _cs3._loop(_QRepeat([]), {}, {}, "glm-5.3", _r5, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None,
+    _cs3._loop(_QRepeat([]), {}, {}, "glm-5.4", _r5, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None,
                lambda *a, **k: None)
     check("peak hours: an item Jev did not answer is not sent to it again this run (one round, not a loop to the "
           "cap)", _asked_jev[0] == ["t1_a", "t1_b", "t1_c"] and all("t1_b" not in a for a in _asked_jev[1:])
@@ -1484,7 +1497,7 @@ try:
     _cs3.jev_judge.last_usd, _cs3.jev_judge.last_errors = 0.0, {}
     _r6 = dict(_r3, labelled=0, jev_decided=0, not_checked=0, allowance_used=None)
     _q6 = _QRepeat([])
-    _cs3._loop(_q6, {}, {}, "glm-5.3", _r6, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None, lambda *a, **k: None)
+    _cs3._loop(_q6, {}, {}, "glm-5.4", _r6, {"glm": 0.0, "jev": 0.0}, 100, 1e12, lambda: None, lambda *a, **k: None)
     check("peak hours: a batch Jev answered none of ends the labelling, said on the receipt",
           "answered none" in (_r6["allowance_used"] or "") and _r6["labelled"] == 0, _r6)
 finally:

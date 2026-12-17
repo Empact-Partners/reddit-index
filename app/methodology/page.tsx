@@ -68,7 +68,8 @@ export default async function Methodology() {
         first collection run. Version 2 corrected a mis-specified prior;
         version 2.2 changed the published number from the posterior mean to a
         posterior lower bound; version 2.3 stopped counting mentions that turn
-        out not to be about the company at all. Each change, the reason for it,
+        out not to be about the company at all; version 2.4 moved both judges
+        to newer models and states what that moved. Each change, the reason for it,
         and the numbers that forced it are documented below, because a method
         quietly edited after the fact is not a method.
       </p>
@@ -97,6 +98,17 @@ export default async function Methodology() {
           reads the rest. The first model&apos;s thresholds were set so that its
           verdicts match the language model&apos;s about 96 times in 100, checked
           on mentions it had not seen.
+        </p>
+        <p>
+          Version 2.4 (17 December 2026) moved both judges to newer releases,
+          measured again on the same stored mentions. The first model now
+          settles about seven mentions in ten instead of about one in three, at
+          the same 96 in 100. On those mentions the new pair calls 13.4%
+          negative where the old pair called 15.6%, and 17.7% positive against
+          17.4%. Read by hand, where the two disagreed the newer pair was right
+          more often, chiefly by not reading an opinion into lists, setups and
+          complaints about a whole category. Mentions judged before keep the
+          verdicts they were given.
         </p>
         <p>
           A brand named in a post body and a brand named in a comment count

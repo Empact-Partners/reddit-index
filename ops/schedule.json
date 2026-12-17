@@ -57,7 +57,7 @@
  "max_expire_pages": 7000,
  "classify": {
   "enabled": true,
-  "glm_model": "glm-5.3",
+  "glm_model": "glm-5.4",
   "max_items": 60000,
   "jev_usd_max": 3.0,
   "glm_credits_max": 8000,
