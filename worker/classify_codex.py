@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ABSA classification on the Codex fleet (gpt-5.6-luna) instead of `claude -p`.
+"""ABSA classification on the Codex fleet (gpt-6-luna) instead of `claude -p`.
 
 Same task, same SYSTEM prompt, same label set as classify.py — a different
 engine on a different subscription. Rationale: classification is judgment-light
@@ -35,7 +35,7 @@ RESOLVED = os.path.join(HERE, ".cache", "resolved")
 RUN = os.path.join(HERE, ".cache", "codex-absa")
 os.makedirs(RUN, exist_ok=True)
 
-MODEL = "gpt-5.6-luna"
+MODEL = "gpt-6-luna"
 SERVER = "local-mac"          # pin: the health probe times out under load
 MAX_INFLIGHT = 40
 
