@@ -134,7 +134,7 @@ def main():
             for attempt in range(5):
                 try:
                     fleet.submit(task, server=SERVER, mode="workspace-write",
-                                 model="gpt-5.6-luna", workspace=RUN, timeout=300,
+                                 model="gpt-6-luna", workspace=RUN, timeout=300,
                                  reasoning_effort="low")
                     break
                 except Exception:

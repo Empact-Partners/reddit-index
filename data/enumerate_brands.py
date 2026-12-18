@@ -2,10 +2,10 @@
 """Enumerate brands for the new categories on the Codex fleet, then validate.
 
 Three phases, all disk-idempotent (re-running fills gaps only):
-  1. ENUMERATE — one fleet job per category (gpt-5.6-sol): real, currently
+  1. ENUMERATE — one fleet job per category (gpt-6.2-sol): real, currently
      shipping products with domains, casual-writing aliases, an ambiguity
      class for the bare name, and stop-contexts for the ambiguous ones.
-  2. REVIEW — an adversarial pass on a DIFFERENT model (gpt-5.6-terra):
+  2. REVIEW — an adversarial pass on a DIFFERENT model (gpt-6.3-astra):
      kill hallucinated products, wrong-category rows, missed ambiguity.
   3. VALIDATE + MERGE — deterministic gates, then write data/brand-seed-new.csv.
 
@@ -210,7 +210,7 @@ def run_fleet_phase(jobs, label, round_deadline=None, job_timeout=600):
             journal({"phase": label, "job": jid, "round": rnd, "t": time.time()})
             for attempt in range(5):
                 try:
-                    model = "gpt-5.6-sol" if label == "enum" else "gpt-5.6-terra"
+                    model = "gpt-6.2-sol" if label == "enum" else "gpt-6.3-astra"
                     r = fleet.submit(task, server=SERVER, mode="workspace-write",
                                      model=model, workspace=RUN, timeout=job_timeout,
                                      reasoning_effort="medium")

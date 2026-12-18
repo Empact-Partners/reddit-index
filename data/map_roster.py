@@ -2,9 +2,9 @@
 """P1 of the never-replied expansion: map the import roster onto the category taxonomy.
 
 Two fleet passes (the house draft+review pattern), then clustering of the unmapped:
-  draft   (gpt-5.6-luna)  batch of companies -> {domain, category_slug|"", confidence}
-  review  (gpt-5.6-terra) adversarial re-check; may only DEMOTE to "" or correct a slug
-  cluster (gpt-5.6-sol)   the "" remainder -> proposed new categories for Vlad's review
+  draft   (gpt-6-luna)    batch of companies -> {domain, category_slug|"", confidence}
+  review  (gpt-6.3-astra) adversarial re-check; may only DEMOTE to "" or correct a slug
+  cluster (gpt-6.2-sol)   the "" remainder -> proposed new categories for Vlad's review
 
 Disk-idempotent under data/.roster-import/map/: a batch whose output parses is never
 re-submitted. Serialized nowhere near the Reddit client — this stage is fleet-only.
@@ -129,9 +129,9 @@ def run(jobs, model, label):
 
 if '--cluster' not in sys.argv:
     run([(prompt_draft(i), f'{MAP}/out_{i:03d}.json') for i in range(len(batches))],
-        'gpt-5.6-luna', 'draft')
+        'gpt-6-luna', 'draft')
     run([(prompt_review(i), f'{MAP}/rev_{i:03d}.json') for i in range(len(batches))],
-        'gpt-5.6-terra', 'review')
+        'gpt-6.3-astra', 'review')
     # merge: review wins; validate slugs
     final, bad = {}, 0
     for i in range(len(batches)):
@@ -173,4 +173,4 @@ Write to {MAP}/clusters.json:
                 "members": ["domain", ...]}}, ...],
  "unclustered": ["domain", ...]}}
 Nothing else in the file. Do not modify any other file."""
-    run([(p, f'{MAP}/clusters.json')], 'gpt-5.6-sol', 'cluster')
+    run([(p, f'{MAP}/clusters.json')], 'gpt-6.2-sol', 'cluster')

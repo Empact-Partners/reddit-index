@@ -293,4 +293,4 @@ if __name__ == '__main__':
         print(f'cohort ({which} categories): {len(cohort)}', flush=True)
         batches = [cohort[i:i+BATCH] for i in range(0, len(cohort), BATCH)]
         run_fleet([(prompt(i, b, prefix), f'{DRAFT}/{prefix}_{i:03d}.json')
-                   for i, b in enumerate(batches)], 'gpt-5.6-terra')
+                   for i, b in enumerate(batches)], 'gpt-6.1-terra')

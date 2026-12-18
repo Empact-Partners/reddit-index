@@ -330,7 +330,7 @@ def stage_enumerate(only):
                                        nouns=row["nouns"].replace(";", ", "),
                                        brands=brands, out_fp=fp)
         jobs.append((slug, task, fp))
-    run_fleet(jobs, "enum-subs", model="gpt-5.6-terra", job_timeout=1500, want="array")
+    run_fleet(jobs, "enum-subs", model="gpt-6.1-terra", job_timeout=1500, want="array")
 
     # harvest into cand files
     kept = dropped = 0
@@ -536,7 +536,7 @@ def stage_rescue(cands=None):
         task = POSTURE_PROMPT.format(items="\n\n".join(items), out_fp=fp)
         jobs.append((bid, task, fp, chunk))
     run_fleet([(b, t, fp) for b, t, fp, _ in jobs], "posture",
-              model="gpt-5.6-terra", job_timeout=600)
+              model="gpt-6.1-terra", job_timeout=600)
 
     # 3. harvest per-sub verdicts (the resumable truth)
     coded = 0
@@ -850,7 +850,7 @@ def topicality_fill(pairs, cat_names):
                 + "\n".join(lines))
         jobs.append((bid, task, fp, chunk))
     run_fleet([(b, t, fp) for b, t, fp, _ in jobs], "topicality",
-              model="gpt-5.6-luna", effort="low", job_timeout=300)
+              model="gpt-6-luna", effort="low", job_timeout=300)
     # A batch that comes back SHORT loses its missing pairs silently: they stay uncoded, so
     # topicality_of() returns None, so topic_ok is False, so the pair fails qualification —
     # with no error anywhere. Measured 2026-08-24 at batch 25: 40/40 batches complete. If

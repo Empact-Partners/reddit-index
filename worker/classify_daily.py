@@ -116,7 +116,7 @@ def classify_rows(conn, rows, brand_names):
             for attempt in range(5):
                 try:
                     r = fleet.submit(batch_task(its, brand_names, fp), server=SERVER,
-                                     mode="workspace-write", model=MODEL, workspace=RUN,
+                                     mode="workspace-write", model=MODEL + "!", workspace=RUN,
                                      timeout=420, reasoning_effort="low")
                     journal({"daily": True, "batch": bid, "job_id": r["job_id"]})
                     break

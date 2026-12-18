@@ -302,7 +302,7 @@ class Daemon:
                              "t": time.time()})
                     try:
                         fleet.submit(batch_task(b["items"], self.brand_names, fp),
-                                     server=SERVER, mode="workspace-write", model=MODEL,
+                                     server=SERVER, mode="workspace-write", model=MODEL + "!",
                                      workspace=RUN, timeout=JOB_TIMEOUT,
                                      reasoning_effort="low")
                     except Exception as e:
